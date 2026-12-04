@@ -4504,7 +4504,7 @@ function renderPagoSueldos(){
   const sel=activos.find(e=>String(e.id)===String(pagoEmpleadoSel));
   const lista=sel?[sel]:activos;
   const total=lista.reduce((a,e)=>a+liquidacionEmpleado(e,mes).total,0);
-  const meses=[];for(let i=0;i<12;i++)meses.push(mesDesplazado(mesAPagar(),-i));
+  const meses=[];const mesTope=today().slice(0,7);for(let i=0;i<12;i++)meses.push(mesDesplazado(mesTope,-i));if(!meses.includes(mes))meses.push(mes);
   const liq=sel?liquidacionEmpleado(sel,mes):null;
   return `<div class="card" style="border-top:3px solid #a78bfa">
     <h4 style="margin:0 0 4px">Pago de sueldos</h4>
