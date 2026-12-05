@@ -3774,7 +3774,15 @@ function liquidacionEmpleado(e,mesStr){
   // esos días tampoco se paga). Adelantos y bonos sí cuentan: esa plata igual se movió.
   const esDesc=ev=>ev.tipo==='ausencia'||ev.tipo==='atraso';
   const eventosFuera=todos.filter(ev=>esDesc(ev)&&!enContratoFecha(e,mesStr,ev.fecha));
-  const evs=todos.filter(ev=>!esDesc(ev)||enContratoFecha(e,mesStr,ev.fecha));
+  const evsTodos=todos.filter(ev=>!esDesc(ev)||enContratoFecha(e,mesStr,ev.fecha));
+  // Una falta anotada dos veces el mismo día es un error de registro: se cuenta una sola.
+  // Las repetidas se devuelven aparte para mostrarlas y poder borrarlas.
+  const diasFalta=new Set(),faltasRepetidas=[];
+  const evs=evsTodos.filter(ev=>{
+    if(ev.tipo!=='ausencia')return true;
+    if(diasFalta.has(ev.fecha)){faltasRepetidas.push(ev);return false;}
+    diasFalta.add(ev.fecha);return true;
+  });
   let horasPerdidas=0,diasPerdidos=0,adelantos=0,bonos=0;
   const diasConEvento=new Set(),descPorDia={};
   const sumaDia=(f,m)=>{descPorDia[f]=(descPorDia[f]||0)+m;};
@@ -3803,7 +3811,7 @@ function liquidacionEmpleado(e,mesStr){
   const descuentos=Math.min(descBruto,base);
   const total=base-descuentos+asis.pagoExtra+comision+bonos-adelantos;
   return{base,sueldoCompleto:e.sueldoBase||0,diasContrato,parcial:diasContrato<30,rango,
-    descAusencias:Math.round(descAusencias),diasPerdidos,horasPerdidas,comision,bonos,adelantos,total,eventos:evs,
+    descAusencias:Math.round(descAusencias),diasPerdidos,horasPerdidas,comision,bonos,adelantos,total,eventos:evs,faltasRepetidas,
     descuentos,descBruto,topeDescuento:descBruto>base,eventosFuera,diasAsistIgnorados:asis.ignorados,
     descAsist:asis.descuento,pagoExtras:asis.pagoExtra,extraMin:asis.extraMin,faltanteMin:asis.faltanteMin};
 }
@@ -4096,6 +4104,9 @@ async function registrarEventoRRHH(empleadoId,tipo){
   if(!vals)return;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(vals.fecha).trim())){alert('Fecha inválida');return;}
   const ev={id:uid(),empleadoId:e.id,tipo,fecha:String(vals.fecha).trim(),nota:''};
+  if(tipo==='ausencia'&&rrhhEventos.some(x=>String(x.empleadoId)===String(e.id)&&x.tipo==='ausencia'&&x.fecha===String(vals.fecha).trim())){
+    alert(e.nombre+' ya tiene falta registrada el '+String(vals.fecha).trim().split('-').reverse().join('/')+'.');return;
+  }
   if(tipo==='atraso'){
     ev.horas=parseFloat(vals.horas)||0;
     if(ev.horas<=0){alert('Horas inválidas');return;}
@@ -4585,7 +4596,7 @@ function renderPersonal(){
   const estados=activos.map(e=>estadoHoyEmpleado(e));
   const presentes=estados.filter(s=>s.estado==='presente').length;
   const sinMarcar=estados.filter(s=>s.estado==='sinmarcar').length;
-  const faltasMes=rrhhEventos.filter(x=>x.tipo==='ausencia'&&x.fecha&&x.fecha.startsWith(mesStr)).length;
+  const faltasMes=new Set(rrhhEventos.filter(x=>x.tipo==='ausencia'&&x.fecha&&x.fecha.startsWith(mesStr)).map(x=>x.empleadoId+'|'+x.fecha)).size;
   const costoMes=activos.reduce((a,e)=>a+liquidacionEmpleado(e,mesStr).total,0);
 
   html+=`<div class="stat-grid">
@@ -4709,6 +4720,10 @@ function tarjetaPersonal(e,est,mesStr,mesNombre){
         <button class="btn btn-sec btn-sm" onclick="marcarPagado('${e.id}','${mesStr}')">${pagoDeMes(e.id,mesStr)?'Deshacer':'\u2713 Marcar pagado'}</button>
       </div>
       <button class="btn btn-sec btn-sm" style="width:100%;margin-top:6px" onclick="verLiquidacion('${e.id}','${mesStr}')">📄 Comprobante para mostrárselo</button>
+      ${liq.faltasRepetidas.length?`<div class="item-row" style="font-size:11px;margin-top:8px;background:rgba(244,215,120,.12);border-radius:6px;padding:6px 8px;flex-wrap:wrap">
+        <span style="color:#f4d778">⚠️ Falta repetida (no se descuenta dos veces) — bórrala:</span>
+        ${liq.faltasRepetidas.map(ev=>`<span style="display:flex;gap:6px;align-items:center">${ev.fecha.split('-').reverse().join('/')}<button onclick="eliminarEventoRRHH('${ev.id}')" style="background:none;border:none;cursor:pointer;font-size:11px">🗑️</button></span>`).join('')}
+      </div>`:''}
       ${liq.eventos.length?`<div style="margin-top:8px">${liq.eventos.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(ev=>`<div class="item-row" style="font-size:11px">
         <span>${ev.fecha.split('-').reverse().join('/')} · ${ev.tipo==='ausencia'?'🚫 Falta':ev.tipo==='atraso'?'⏰ Atraso '+ev.horas+'h':ev.tipo==='adelanto'?'💸 Adelanto':'🎁 Bono'}${ev.nota?' — '+ev.nota:''}</span>
         <span style="display:flex;gap:6px;align-items:center">${ev.monto?fmt(ev.monto):''}<button onclick="eliminarEventoRRHH('${ev.id}')" style="background:none;border:none;cursor:pointer;font-size:11px">🗑️</button></span>
