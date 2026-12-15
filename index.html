@@ -7674,16 +7674,17 @@ function imprimirListaPrecios(){
   const logoSrc=(document.getElementById('dr-logo-src')||{}).src||'';
   const g={};
   items.forEach(p=>{const c=p.cat||'Sin categor\u00eda';(g[c]=g[c]||[]).push(p);});
-  const css='@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}'
-    +'body{font-family:Helvetica,Arial,sans-serif;color:#1c1e1c;background:#fff}'
+  const css='@page{size:A4;margin:12mm 13mm}*{box-sizing:border-box;margin:0;padding:0}'
+    +'body{font-family:Helvetica,Arial,sans-serif;color:#1c1e1c;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     +'.page{width:210mm;min-height:297mm;padding:14mm 15mm;background:#fff}'
     +'.hdr{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:9px;border-bottom:2px solid '+MC+';margin-bottom:12px}'
     +'.logo-img{height:32px;width:auto;display:block;margin-bottom:3px}'
     +'.co-name{font-size:15px;font-weight:700}'
     +'.doc-title{font-size:14px;font-weight:700;color:'+MC+';letter-spacing:.05em;text-align:right}'
     +'.doc-meta{font-size:10px;color:#6b6f6b;text-align:right;margin-top:2px}'
-    +'.cat{font-size:12px;font-weight:700;color:#fff;background:'+MC+';padding:5px 10px;border-radius:6px;margin:12px 0 8px;break-after:avoid;page-break-after:avoid}'
-    +'.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}'
+    +'.cat{font-size:12px;font-weight:700;color:#fff;background:'+MC+';padding:5px 10px;border-radius:6px;margin:12px 0 8px}'
+    +'.cat-blk,.grid{break-inside:avoid;page-break-inside:avoid}'
+    +'.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}'
     +'.prod{border:1px solid #dfe3df;border-radius:8px;overflow:hidden;break-inside:avoid;page-break-inside:avoid;display:flex;flex-direction:column}'
     +'.prod-img{width:100%;height:78px;object-fit:cover;display:block;background:#f0f2f0}'
     +'.sin-img{width:100%;height:78px;background:#f0f2f0;display:flex;align-items:center;justify-content:center;color:#b6bbb6;font-size:10px}'
@@ -7698,7 +7699,7 @@ function imprimirListaPrecios(){
     +'.footer{font-size:9.5px;color:#8a8d8a;text-align:center;margin-top:14px;padding-top:8px;border-top:1px solid #e4e8e4}'
     +'.btnprint{position:fixed;top:10px;right:10px;background:'+MC+';color:#fff;padding:10px 16px;border:none;border-radius:6px;cursor:pointer;font-size:14px;z-index:1000;box-shadow:0 2px 8px rgba(0,0,0,.2)}'
     +'@media screen{body{background:#e3e5e3;padding:24px 0 60px}.page{margin:0 auto;box-shadow:0 10px 34px rgba(0,0,0,.2)}}'
-    +'@media print{body{padding:0}.page{margin:0}.btnprint{display:none}}';
+    +'@media print{body{padding:0}.page{margin:0;width:auto;min-height:0;padding:0;box-shadow:none}.btnprint{display:none}}';
   const tarjeta=p=>{
     const st=parseInt(p.stock)||0, minSt=parseInt(p.minStock)||2;
     return '<div class="prod">'
@@ -7712,8 +7713,11 @@ function imprimirListaPrecios(){
       +(lpOpts.stock?'<div><span class="stock'+(st<=minSt?' bajo':'')+'">'+st+' disponible'+(st!==1?'s':'')+'</span></div>':'')
       +'</div></div></div>';
   };
-  const cuerpo=Object.keys(g).sort().map(c=>
-    '<div class="cat">'+c+' \u00b7 '+g[c].length+'</div><div class="grid">'+g[c].map(tarjeta).join('')+'</div>').join('');
+  const cuerpo=Object.keys(g).sort().map(c=>{
+    const filas=[];
+    for(let i=0;i<g[c].length;i+=3)filas.push('<div class="grid">'+g[c].slice(i,i+3).map(tarjeta).join('')+'</div>');
+    return '<div class="cat-blk"><div class="cat">'+c+' \u00b7 '+g[c].length+'</div>'+filas[0]+'</div>'+filas.slice(1).join('');
+  }).join('');
   const html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+docTit+' EcoHome</title><style>'+css+'</style></head><body>'
     +'<button class="btnprint" onclick="window.print()">\uD83D\uDDA8\uFE0F Imprimir / Guardar PDF</button>'
     +'<div class="page"><div class="hdr"><div>'
