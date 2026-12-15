@@ -995,7 +995,9 @@ tbody tr:hover{background:rgba(255,255,255,.04)}
     <div class="row">
       <div class="field"><label>Marca</label><input type="text" id="p-marca" list="marca-list"></div>
       <div class="field"><label>Categoría</label><select id="p-cat">
-        <option>Colchón</option><option>Base</option><option>Respaldo</option>
+        <option>Colchón</option><option>Base</option><option>Respaldo</option><option>Camas</option>
+        <option>Sofás</option><option>Sillones</option><option>Sillas</option><option>Mesas</option>
+        <option>Veladores</option><option>Tocadores</option><option>Almohadas</option>
         <option>Ropa de cama</option><option>Decoración</option><option>Otro</option>
       </select></div>
     </div>
@@ -7918,7 +7920,11 @@ async function editProd(id){
   document.getElementById('prod-title').textContent='Editar producto';
   document.getElementById('p-nombre').value=p.nombre;
   document.getElementById('p-marca').value=p.marca||'';
-  document.getElementById('p-cat').value=p.cat||'Otro';
+  // Si el producto tiene una categoria que no esta en la lista, se agrega: antes el
+  // select quedaba vacio y al guardar se borraba la categoria (asi se perdieron los sofas).
+  const selCat=document.getElementById('p-cat'), catProd=p.cat||'Otro';
+  if(![...selCat.options].some(o=>o.value===catProd)){const o=document.createElement('option');o.textContent=catProd;selCat.insertBefore(o,selCat.lastElementChild);}
+  selCat.value=catProd;
   document.getElementById('p-may').value=p.may||'';
   document.getElementById('p-min').value=p.min||'';
   document.getElementById('p-ref').value=p.ref||'';
