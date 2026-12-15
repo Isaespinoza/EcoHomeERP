@@ -233,6 +233,11 @@ body:has(.modal-bg.show){overflow:hidden}
 /* Lista de precios: el estilo global de input/label (ancho 100%, mayusculas) desarmaba las casillas y los nombres */
 #lp-content input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;flex:none;accent-color:var(--gold)}
 #lp-content label{text-transform:none;letter-spacing:0;margin-bottom:0;font-size:inherit;color:var(--text)}
+.lp-row{display:flex;gap:8px;align-items:center;padding:3px 0 3px 18px}
+.lp-row label{flex:1;min-width:0}
+.lp-foto{position:relative;flex:none;width:34px;height:34px;padding:0;border:none;background:none;cursor:pointer;border-radius:6px}
+.lp-foto-add{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;background:var(--gold);color:#14201a;font-weight:700;font-size:11px;line-height:16px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.lp-foto.subiendo{opacity:.45;pointer-events:none}
 
 /* ===== TAGS ===== */
 .tag{display:inline-block;font-size:10px;padding:2px 8px;border-radius:99px;font-weight:600;margin-right:4px}
@@ -1339,6 +1344,7 @@ tbody tr:hover{background:rgba(255,255,255,.04)}
 <div class="modal-bg" id="modal-lista-precios">
   <div class="modal" style="max-width:560px">
     <h3 id="lp-titulo">💲 Lista de precios</h3>
+    <input type="file" accept="image/*" id="lp-foto-input" onchange="lpFotoElegida(this)" style="display:none">
     <div id="lp-content" style="max-height:52vh;overflow:auto"></div>
     <div class="modal-actions">
       <button class="btn btn-sec btn-sm" onclick="closeModal('modal-lista-precios')">Cerrar</button>
@@ -7617,9 +7623,11 @@ function renderLpSel(){
   const grupos=lpGrupos();
   const cats=Object.keys(grupos).sort();
   const elegidos=lpSel.size;
+  const sinFoto=lpProductosDisponibles().filter(p=>!p.foto).length;
   document.getElementById('lp-content').innerHTML=
     '<div class="muted" style="font-size:11px;margin-bottom:8px">Solo aparecen los productos con stock. '
-    +'Destilda lo que no quieras en la hoja.</div>'
+    +'Destilda lo que no quieras en la hoja. Toca la miniatura para agregar o cambiar la foto.</div>'
+    +(sinFoto?'<div style="font-size:11.5px;margin-bottom:8px;color:var(--gold)">\uD83D\uDCF7 '+sinFoto+' producto'+(sinFoto!==1?'s':'')+' sin foto: toca el <strong>+</strong> para agregarla.</div>':'')
     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'
     +'<button class="btn btn-sec btn-sm" onclick="lpTodos(true)">Marcar todo</button>'
     +'<button class="btn btn-sec btn-sm" onclick="lpTodos(false)">Desmarcar todo</button>'
@@ -7636,15 +7644,68 @@ function renderLpSel(){
         +'<label style="display:flex;gap:6px;align-items:center;cursor:pointer;font-weight:600;font-size:12.5px">'
         +'<input type="checkbox" '+(n===items.length?'checked':'')+' onchange="lpToggleCat(\''+cat.replace(/'/g,"\\'")+'\')">'
         +cat+' <span class="pill">'+n+'/'+items.length+'</span></label>'
-        +items.map(p=>'<label style="display:flex;gap:8px;align-items:center;cursor:pointer;padding:3px 0 3px 18px;font-size:11.5px">'
+        +items.map(p=>'<div class="lp-row">'
+          +'<button type="button" class="lp-foto'+(String(lpFotoSubiendo)===String(p.id)?' subiendo':'')+'" onclick="lpPedirFoto(\''+p.id+'\')" title="'+(p.foto?'Cambiar foto':'Agregar foto')+'">'
+          +miniFotoProd(p,34)+(p.foto?'':'<span class="lp-foto-add">+</span>')+'</button>'
+          +'<label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:11.5px">'
           +'<input type="checkbox" '+(lpSel.has(String(p.id))?'checked':'')+' onchange="lpToggleProd(\''+p.id+'\')">'
           +'<span style="flex:1;min-width:0">'+p.nombre+(p.marca?' <span class="muted">'+p.marca+'</span>':'')+'</span>'
           +'<span class="muted" style="white-space:nowrap">'+(parseInt(p.stock)||0)+' u \u00b7 '+(lpModo==='costos'?lpCostoTxt(p):montoCLP(p.min||0))+'</span>'
-          +'</label>').join('')
+          +'</label></div>').join('')
         +'</div>';
     }).join('')
     +'<div style="border-top:2px solid #8883;padding-top:8px;margin-top:4px;font-size:12px">'
     +'<strong>'+elegidos+'</strong> producto'+(elegidos!==1?'s':'')+' en la lista</div>';
+}
+// Fotos desde la misma lista: se elige la imagen, se comprime igual que en el formulario
+// de producto y se guarda en el documento del inventario (Firestore), sin abrir el formulario.
+let lpFotoProdId=null, lpFotoSubiendo=null;
+async function lpPedirFoto(id){
+  if(lpFotoSubiendo)return;
+  // El selector de archivos tiene que abrirse en el mismo toque: despues de esperar la
+  // clave el iPhone ya no lo deja abrir, asi que en ese caso se pide tocar de nuevo.
+  if(!esAdmin()){
+    if(await requiereAdmin())toast('🔓 Listo, toca la miniatura otra vez para elegir la foto');
+    return;
+  }
+  lpFotoProdId=String(id);
+  const inp=document.getElementById('lp-foto-input');
+  inp.value='';
+  inp.click();
+}
+function lpFotoElegida(input){
+  const file=input.files&&input.files[0];
+  const id=lpFotoProdId;
+  input.value='';
+  if(!file||!id)return;
+  if(!/^image\//.test(file.type)){toast('Ese archivo no es una imagen');return;}
+  const reader=new FileReader();
+  reader.onerror=()=>toast('No se pudo leer la foto');
+  reader.onload=e=>{
+    const img=new Image();
+    img.onerror=()=>toast('No se pudo procesar esa foto');
+    img.onload=async()=>{
+      const dataUrl=comprimirImagen(img,500,600000);
+      if(!dataUrl){toast('La foto pesa demasiado incluso comprimida');return;}
+      const i=inventario.findIndex(p=>String(p.id)===id);
+      if(i<0){toast('El producto ya no existe');return;}
+      const antes=inventario[i].foto||null;
+      inventario[i]={...inventario[i],foto:dataUrl};
+      lpFotoSubiendo=id;renderLpSel();
+      try{
+        await saveProdDB(inventario[i]);
+        toast('\u2705 Foto guardada: '+inventario[i].nombre);
+      }catch(err){
+        inventario[i]={...inventario[i],foto:antes};
+        alert('No se pudo guardar la foto: '+err.message);
+      }finally{
+        lpFotoSubiendo=null;renderLpSel();
+        if(typeof renderInv==='function')renderInv();
+      }
+    };
+    img.src=e.target.result;
+  };
+  reader.readAsDataURL(file);
 }
 function lpElegidos(){
   return lpProductosDisponibles().filter(p=>lpSel&&lpSel.has(String(p.id)));
@@ -9712,7 +9773,7 @@ Object.assign(window,{
   openProd,editProd,saveProd,delProd,delProdDirect,
   abrirSinCosto,renderSinCosto,recalcMargenSC,guardarCostosFaltantes,
   abrirPerdida,renderPerdida,updCantPerdida,guardarPerdida,eliminarPerdida,
-  abrirListaPrecios,lpToggleProd,lpToggleCat,lpTodos,lpSetOpt,copiarListaPrecios,imprimirListaPrecios,abrirListaCostos,
+  abrirListaPrecios,lpToggleProd,lpToggleCat,lpPedirFoto,lpFotoElegida,lpTodos,lpSetOpt,copiarListaPrecios,imprimirListaPrecios,abrirListaCostos,
   openVenta,saveVenta,editVenta,delVenta,viewVenta,
   addItem,rmItem,selProd,updItem,recalcTotal,updTipoVenta,toggleDespCampos,sincFechaDesp,
   addItemNV,rmItemNV,selProdNV,updItemNV,recalcTotalNV,updTipoVentaNV,toggleDespNV,saveVentaNV,
