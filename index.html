@@ -230,6 +230,9 @@ body:has(.modal-bg.show){overflow:hidden}
 @keyframes slideUp{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 .modal h3{font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:600;margin-bottom:14px;color:var(--accent-text)}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+/* Lista de precios: el estilo global de input/label (ancho 100%, mayusculas) desarmaba las casillas y los nombres */
+#lp-content input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;flex:none;accent-color:var(--gold)}
+#lp-content label{text-transform:none;letter-spacing:0;margin-bottom:0;font-size:inherit;color:var(--text)}
 
 /* ===== TAGS ===== */
 .tag{display:inline-block;font-size:10px;padding:2px 8px;border-radius:99px;font-weight:600;margin-right:4px}
